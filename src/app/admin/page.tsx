@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { useReducedMotion } from 'motion/react';
@@ -11,11 +11,19 @@ import type { ApiData } from '@/lib/api';
 type Stats = NonNullable<ApiData<'/api/admin/stats'>>;
 type ProjectRows = NonNullable<ApiData<'/api/admin/projects'>>;
 const StatsChart = dynamic(() => import('@/components/admin/StatsChart'), { ssr: false, loading: () => <div className="mt-5 h-72 animate-pulse rounded-xl bg-surface-2" /> });
+function subscribeToHydration(): () => void {
+  return () => undefined;
+}
 function CountUp({ value }: { value: number }) {
   const reduceMotion = useReducedMotion();
-  const [shown, setShown] = useState(reduceMotion ? value : 0);
+  const mounted = useSyncExternalStore(subscribeToHydration, () => true, () => false);
+  const [shown, setShown] = useState(0);
   useEffect(() => {
-    if (reduceMotion) return;
+    if (!mounted) return;
+    if (reduceMotion) {
+      setShown(value);
+      return;
+    }
     const start = performance.now();
     let frame = 0;
     const update = (now: number) => {
@@ -25,8 +33,8 @@ function CountUp({ value }: { value: number }) {
     };
     frame = requestAnimationFrame(update);
     return () => cancelAnimationFrame(frame);
-  }, [reduceMotion, value]);
-  return <>{(reduceMotion ? value : shown).toLocaleString()}</>;
+  }, [mounted, reduceMotion, value]);
+  return <>{new Intl.NumberFormat('en-US').format(mounted && reduceMotion ? value : shown)}</>;
 }
 export default function AdminDashboardPage() {
   const stats = useQuery({ queryKey: ['admin', 'stats'], queryFn: () => adminFetch('/api/admin/stats') });
