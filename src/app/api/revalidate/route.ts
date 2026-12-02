@@ -32,7 +32,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   const tags = parsed.data.tags?.length ? parsed.data.tags : defaultTags;
   const paths = parsed.data.paths?.length ? parsed.data.paths : defaultPaths;
-  for (const tag of tags) revalidateTag(tag, 'max');
+  for (const tag of tags) revalidateTag(tag, { expire: 0 });
   for (const path of paths) {
     if (path.includes('[')) revalidatePath(path, 'page');
     else revalidatePath(path);

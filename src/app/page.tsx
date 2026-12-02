@@ -18,6 +18,7 @@ type Profile = NonNullable<ApiData<'/api/profile'>>;
 type ProjectsPage = NonNullable<ApiData<'/api/projects'>>;
 type Skills = NonNullable<ApiData<'/api/skills'>>;
 type Experience = NonNullable<ApiData<'/api/experience'>>;
+type Education = NonNullable<ApiData<'/api/education'>>;
 type Testimonial = NonNullable<ApiData<'/api/testimonials'>>[number];
 
 interface HomeData {
@@ -25,19 +26,21 @@ interface HomeData {
   projects: ProjectsPage | null;
   skills: Skills | null;
   experience: Experience | null;
+  education: Education | null;
   testimonials: Testimonial[] | null;
 }
 
 async function getHomeData(): Promise<HomeData> {
-  const [profile, projects, skills, experience, testimonials] = await Promise.all([
+  const [profile, projects, skills, experience, education, testimonials] = await Promise.all([
     apiFetch('/api/profile', { next: { revalidate: 60, tags: ['profile'] } }).catch(() => null),
     apiFetch('/api/projects', { query: { page: 1, limit: 100 }, next: { revalidate: 60, tags: ['projects'] } }).catch(() => null),
     apiFetch('/api/skills', { next: { revalidate: 60, tags: ['skills'] } }).catch(() => null),
     apiFetch('/api/experience', { next: { revalidate: 60, tags: ['experience'] } }).catch(() => null),
+    apiFetch('/api/education', { next: { revalidate: 60, tags: ['education'] } }).catch(() => null),
     apiFetch('/api/testimonials', { next: { revalidate: 60, tags: ['testimonials'] } }).catch(() => null),
   ]);
 
-  return { profile, projects, skills, experience, testimonials };
+  return { profile, projects, skills, experience, education, testimonials };
 }
 
 function yearsOfExperience(items: Experience): number | null {
@@ -49,6 +52,10 @@ function yearsOfExperience(items: Experience): number | null {
   const lastEnd = activeRoleExists ? Date.now() : Math.max(...ends);
   const years = Math.floor((lastEnd - firstStart) / 31_557_600_000);
   return years > 0 ? years : null;
+}
+
+function formatEducationDate(value: string): string {
+  return new Intl.DateTimeFormat('en', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${value.slice(0, 10)}T00:00:00Z`));
 }
 
 function ProfileUnavailable() {
@@ -65,13 +72,14 @@ function ProfileUnavailable() {
 }
 
 export default async function HomePage() {
-  const { profile, projects, skills, experience, testimonials } = await getHomeData();
+  const { profile, projects, skills, experience, education, testimonials } = await getHomeData();
   if (!profile) return <ProfileUnavailable />;
 
   const featuredProjects = (projects?.items ?? []).filter((project) => project.featured).slice(0, 3);
   const skillGroups = skills ?? {};
   const skillCount = Object.values(skillGroups).reduce((total, items) => total + items.length, 0);
   const experienceItems = [...(experience ?? [])].sort((a, b) => b.start_date.localeCompare(a.start_date)).slice(0, 3);
+  const educationItems = [...(education ?? [])].sort((a, b) => b.start_date.localeCompare(a.start_date));
   const testimonialItems = testimonials ?? [];
 
   return (
@@ -131,6 +139,21 @@ export default async function HomePage() {
             <aside className="relative min-h-36 lg:min-h-full" aria-hidden="true">
               <CharacterPose pose="experience-walking" side="right" size="md" />
             </aside>
+          </div>
+        </Section>
+      ) : null}
+
+      {educationItems.length > 0 ? (
+        <Section eyebrow="Education" title="Learning and foundations">
+          <div className="grid gap-5 md:grid-cols-2">
+            {educationItems.map((item) => (
+              <Card key={item.id} className="h-full">
+                <p className="font-mono text-xs text-muted">{formatEducationDate(item.start_date)} — {item.end_date ? formatEducationDate(item.end_date) : 'Present'}</p>
+                <h3 className="mt-4 font-display text-title font-semibold text-text">{item.degree}</h3>
+                <p className="mt-2 text-sm font-medium text-accent">{item.institution}</p>
+                {item.description ? <p className="mt-4 whitespace-pre-line text-sm leading-6 text-muted">{item.description}</p> : null}
+              </Card>
+            ))}
           </div>
         </Section>
       ) : null}
